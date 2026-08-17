@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { CollisionDetection, UniqueIdentifier } from "@dnd-kit/core"
 
 import {
-  defaultSessionGroupId,
   escapeAttributeSelectorValue,
   getSortableData,
-  projectIdFromSessionGroup,
   sidebarCollisionDetection,
   type SidebarSortableData,
 } from "@/features/sidebar/sidebar-dnd"
@@ -28,34 +26,24 @@ describe("getSortableData", () => {
         kind: "project",
         label: "Repo",
         groupId: "g1",
-        projectChild: true,
       })
     ).toEqual({
       kind: "project",
       label: "Repo",
       groupId: "g1",
-      projectChild: true,
     })
   })
 
   it("drops optional fields with wrong types", () => {
     expect(
-      getSortableData({ kind: "section", label: "s", groupId: 42 })
-    ).toEqual({ kind: "section", label: "s" })
+      getSortableData({ kind: "session", label: "s", groupId: 42 })
+    ).toEqual({ kind: "session", label: "s" })
   })
 })
 
 describe("escapeAttributeSelectorValue", () => {
   it("escapes quotes and backslashes for attribute selectors", () => {
     expect(escapeAttributeSelectorValue('a"b\\c')).toBe('a\\"b\\\\c')
-  })
-})
-
-describe("projectIdFromSessionGroup", () => {
-  it("maps the default group to undefined", () => {
-    expect(projectIdFromSessionGroup(defaultSessionGroupId)).toBeUndefined()
-    expect(projectIdFromSessionGroup(undefined)).toBeUndefined()
-    expect(projectIdFromSessionGroup("project-1")).toBe("project-1")
   })
 })
 

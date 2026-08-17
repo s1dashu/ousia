@@ -187,7 +187,6 @@ describe("SettingsPage provider isolation", () => {
     expect(languageGroupIndex).toBeGreaterThan(agentGroupIndex)
     expect(pathsGroupIndex).toBeGreaterThan(languageGroupIndex)
     expect(html).toContain(t.settings.defaultAgent)
-    expect(html).toContain(t.settings.defaultSessionDir)
     expect(html).toContain(t.settings.defaultProjectCreationDir)
   })
 

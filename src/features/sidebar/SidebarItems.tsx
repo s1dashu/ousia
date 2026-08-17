@@ -27,7 +27,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { OusiaSidebarSectionId } from "@/electron/chat-types"
 import type { SidebarSortableData } from "@/features/sidebar/sidebar-dnd"
 import {
   handleTextButtonMouseDown,
@@ -52,8 +51,6 @@ import {
   sidebarSectionIconSize,
   sidebarSelectedRowClass,
   sidebarSessionFrameClass,
-  sidebarSessionDragPreviewXClass,
-  sidebarSessionRowXClass,
   sidebarSingleActionGridClass,
 } from "@/features/sidebar/sidebar-layout"
 
@@ -72,7 +69,6 @@ type SortableSessionRowProps = {
   onRenameTitleChange: (title: string) => void
   onSelectSession: (sessionId: string) => void
   onStartRename: (session: SessionRecord) => void
-  projectChild?: boolean
   selectedSessionId: string
   session: SessionRecord
   sessionHasUnreadCompletion: boolean
@@ -92,15 +88,14 @@ type SortableProjectSectionProps = {
   t: I18nMessages
 }
 
-type SortableSidebarSectionProps = {
+type SidebarSectionProps = {
   actionLabel: string
-  beforeAction?: React.ReactNode
   children: React.ReactNode
-  id: OusiaSidebarSectionId
+  id: "projects"
   isCollapsed: boolean
   label: string
   onAction: () => void
-  onToggleCollapsed: (sectionId: OusiaSidebarSectionId) => void
+  onToggleCollapsed: () => void
   toggleLabel: string
 }
 
@@ -141,41 +136,6 @@ function SidebarRunningIndicator({
 }
 
 export function DragPreview({ preview }: { preview: SidebarDragPreview }) {
-  if (preview.kind === "section") {
-    return (
-      <div
-        className={[
-          `ousia-squircle-corners grid ${sidebarRowHeightClass} w-full items-center gap-1 rounded-[var(--ousia-sidebar-selected-radius)]`,
-          "px-2 text-sm",
-          sidebarSelectedRowClass,
-          "grid-cols-[minmax(0,1fr)_24px_24px]",
-        ].join(" ")}
-      >
-        <div className="font-radix-regular min-w-0 truncate">
-          {preview.label}
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none flex size-6 items-center justify-center rounded-lg text-sidebar-accent-foreground"
-        >
-          <ChevronDown
-            size={sidebarSectionIconSize}
-            strokeWidth={sidebarIconStrokeWidth}
-          />
-        </div>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none flex size-6 items-center justify-center rounded-lg text-sidebar-accent-foreground/75"
-        >
-          <Plus
-            size={sidebarSectionIconSize}
-            strokeWidth={sidebarIconStrokeWidth}
-          />
-        </div>
-      </div>
-    )
-  }
-
   if (preview.kind === "session") {
     return (
       <div
@@ -183,15 +143,11 @@ export function DragPreview({ preview }: { preview: SidebarDragPreview }) {
           `ousia-squircle-corners grid ${sidebarRowHeightClass} w-full items-center rounded-[var(--ousia-sidebar-selected-radius)] text-sm`,
           "font-radix-regular",
           sidebarSelectedRowClass,
-          preview.projectChild
-            ? sidebarProjectSessionGridClass
-            : sidebarSingleActionGridClass,
-          preview.projectChild
-            ? sidebarProjectSessionDragPreviewXClass
-            : sidebarSessionDragPreviewXClass,
+          sidebarProjectSessionGridClass,
+          sidebarProjectSessionDragPreviewXClass,
         ].join(" ")}
       >
-        {preview.projectChild ? <div aria-hidden="true" /> : null}
+        <div aria-hidden="true" />
         <div className="truncate">{preview.label}</div>
         <div aria-hidden="true" />
       </div>
@@ -222,7 +178,6 @@ export function SortableSessionRow({
   onRenameTitleChange,
   onSelectSession,
   onStartRename,
-  projectChild,
   selectedSessionId,
   session,
   sessionHasUnreadCompletion,
@@ -242,7 +197,6 @@ export function SortableSessionRow({
       kind: "session",
       label: session.title,
       groupId,
-      projectChild: Boolean(projectChild),
     } satisfies SidebarSortableData,
     disabled: editingSessionId === session.id,
   })
@@ -261,13 +215,9 @@ export function SortableSessionRow({
         `group/session ousia-squircle-corners font-radix-regular relative grid ${sidebarRowHeightClass} cursor-grab items-center rounded-[var(--ousia-sidebar-selected-radius)] text-sm active:cursor-grabbing`,
         sidebarSessionFrameClass,
         isSelectedSession ? sidebarSelectedRowClass : sidebarRowStateClass,
-        projectChild ? "gap-x-0 gap-y-1" : "gap-1",
-        projectChild
-          ? sidebarProjectSessionGridClass
-          : sidebarSingleActionGridClass,
-        projectChild
-          ? sidebarProjectSessionRowXClass
-          : sidebarSessionRowXClass,
+        "gap-x-0 gap-y-1",
+        sidebarProjectSessionGridClass,
+        sidebarProjectSessionRowXClass,
         isDragging ? sidebarDragPlaceholderClass : "",
       ].join(" ")}
       onClick={() => {
@@ -284,7 +234,7 @@ export function SortableSessionRow({
       {...(editingSessionId === session.id ? {} : listeners)}
       data-sidebar-session-id={session.id}
     >
-      {projectChild ? <div aria-hidden="true" /> : null}
+      <div aria-hidden="true" />
       {editingSessionId === session.id ? (
         <input
           ref={editingInputRef}
@@ -502,9 +452,8 @@ export function SortableProjectSection({
   )
 }
 
-export function SortableSidebarSection({
+export function SidebarSection({
   actionLabel,
-  beforeAction,
   children,
   id,
   isCollapsed,
@@ -512,50 +461,17 @@ export function SortableSidebarSection({
   onAction,
   onToggleCollapsed,
   toggleLabel,
-}: SortableSidebarSectionProps) {
-  const {
-    attributes,
-    isDragging,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-  } = useSortable({
-    id,
-    data: {
-      kind: "section",
-      label,
-    } satisfies SidebarSortableData,
-  })
-  const style: CSSProperties = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-  }
-
+}: SidebarSectionProps) {
   return (
-    <section
-      ref={setNodeRef}
-      style={style}
-      data-sidebar-section-id={id}
-      className={[
-        "mt-3 min-w-0 first:mt-0",
-        isDragging
-          ? `ousia-squircle-corners rounded-[var(--ousia-sidebar-selected-radius)] ${sidebarDragPlaceholderClass}`
-          : "",
-      ].join(" ")}
-    >
+    <section data-sidebar-section-id={id} className="mt-3 min-w-0 first:mt-0">
       <div
         className={[
           "group/section-header grid cursor-pointer items-center gap-1 pt-2 pb-0.5",
-          beforeAction
-            ? "grid-cols-[minmax(0,1fr)_24px_24px]"
-            : sidebarSingleActionGridClass,
+          sidebarSingleActionGridClass,
           sidebarSectionHeaderXClass,
         ].join(" ")}
         aria-expanded={!isCollapsed}
-        onClick={() => onToggleCollapsed(id)}
-        {...attributes}
-        {...listeners}
+        onClick={onToggleCollapsed}
       >
         <div className="flex min-w-0 items-center gap-1">
           <div className="font-radix-regular min-w-0 truncate text-sm text-muted-foreground">
@@ -574,7 +490,6 @@ export function SortableSidebarSection({
           />
           <span className="sr-only">{toggleLabel}</span>
         </div>
-        {beforeAction}
         <SidebarActionTooltip label={actionLabel}>
           <Button
             type="button"
@@ -586,7 +501,7 @@ export function SortableSidebarSection({
             onClick={(event) => {
               event.stopPropagation()
               if (isCollapsed) {
-                onToggleCollapsed(id)
+                onToggleCollapsed()
               }
               onAction()
             }}
@@ -600,7 +515,7 @@ export function SortableSidebarSection({
           </Button>
         </SidebarActionTooltip>
       </div>
-      {isCollapsed || isDragging ? null : children}
+      {isCollapsed ? null : children}
     </section>
   )
 }

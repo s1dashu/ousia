@@ -31,7 +31,7 @@ type ChatSearchCommandProps = {
   currentSessionTitle?: string
   language: OusiaLanguage
   onArchiveCurrentSession: () => void
-  onCreateSession: () => void
+  onCreateTask: () => void
   onFocusComposer: () => void
   onOpenChange: (open: boolean) => void
   onOpenProject: () => void
@@ -50,7 +50,7 @@ export function ChatSearchCommand({
   currentSessionTitle,
   language,
   onArchiveCurrentSession,
-  onCreateSession,
+  onCreateTask,
   onFocusComposer,
   onOpenChange,
   onOpenProject,
@@ -176,7 +176,7 @@ export function ChatSearchCommand({
                 <CommandShortcut>⌘K</CommandShortcut>
               </CommandItem>
               <CommandItem
-                onSelect={() => runAction(onCreateSession)}
+                onSelect={() => runAction(onCreateTask)}
                 value="new-task"
               >
                 <Plus className="size-4" />

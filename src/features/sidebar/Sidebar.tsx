@@ -1,6 +1,5 @@
 import {
   memo,
-  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -35,14 +34,10 @@ import {
   type MotionValue,
 } from "framer-motion"
 import {
-  ChevronDown,
-  ChevronRight,
   ExtensionsGrid,
-  FolderOpen,
   Plus,
   Search,
   Settings,
-  SidebarActions,
 } from "@/components/icons/nucleo-icons"
 
 import ousiaLogo from "../../../docs/media/ousia-logo.png"
@@ -50,26 +45,10 @@ import ousiaLogo from "../../../docs/media/ousia-logo.png"
 import type { ProjectRecord, SessionRecord } from "@/app/app-state"
 import { getMessages } from "@/app/i18n"
 import { Button } from "@/components/ui/button"
+import type { OusiaLanguage, OusiaUpdateStatus } from "@/electron/chat-types"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import type {
-  OusiaLanguage,
-  OusiaSidebarSectionId,
-  OusiaUpdateStatus,
-} from "@/electron/chat-types"
-import {
-  isOusiaSidebarSectionId,
-  normalizeOusiaSidebarSectionOrder,
-} from "@/electron/app-state-collections"
-import {
-  defaultSessionGroupId,
   escapeAttributeSelectorValue,
   getSortableData,
-  projectIdFromSessionGroup,
   sidebarCollisionDetection,
 } from "@/features/sidebar/sidebar-dnd"
 import {
@@ -78,24 +57,18 @@ import {
 } from "@/features/sidebar/sidebar-drag-motion"
 import {
   DragPreview,
-  SidebarActionTooltip,
+  SidebarSection,
   SortableProjectSection,
   SortableSessionRow,
-  SortableSidebarSection,
   type SidebarDragPreview,
 } from "@/features/sidebar/SidebarItems"
 import {
   handleTextButtonMouseDown,
-  sidebarActionButtonClass,
-  sidebarActionHoverClass,
-  sidebarDefaultSessionPreviewCount,
   sidebarDragOverlayZIndex,
   sidebarEmptySectionRowXClass,
   sidebarFooterPaddingXClass,
   sidebarIconStrokeWidth,
   sidebarListGapClass,
-  sidebarMenuIconSize,
-  sidebarMenuIconXClass,
   sidebarNavigationPaddingXClass,
   sidebarProjectSessionCompactCount,
   sidebarProjectSessionGridClass,
@@ -105,16 +78,8 @@ import {
   sidebarRowStateClass,
   sidebarScrollPaddingXClass,
   sidebarScrollRevealPadding,
-  sidebarSectionHeaderXClass,
-  sidebarSectionIconSize,
-  sidebarSessionRowXClass,
-  sidebarSingleActionGridClass,
   sidebarSelectedRowClass,
 } from "@/features/sidebar/sidebar-layout"
-import {
-  getSidebarDockInlineMetrics,
-  getSidebarSectionDockState,
-} from "@/features/sidebar/sidebar-section-dock"
 
 type SidebarMoveSessionTarget = {
   sessionId: string
@@ -122,15 +87,7 @@ type SidebarMoveSessionTarget = {
   targetSessionId?: string
 }
 
-type SidebarDockInlineMetrics = {
-  left: number
-  width: number
-}
-
-export type SidebarUtilityDestination =
-  | "new-task"
-  | "search"
-  | "extensions"
+export type SidebarUtilityDestination = "new-task" | "search" | "extensions"
 
 const sidebarDragTiltAt = 800
 const sidebarDragTiltMax = 2.5
@@ -138,30 +95,25 @@ const sidebarDragTiltMax = 2.5
 type SidebarProps = {
   activeSidebarUtilityDestination: SidebarUtilityDestination | null
   onCreateProjectSession: (projectId: string) => void
-  onCreateSession: () => void
   onDeleteProject: (projectId: string) => void
   onArchiveSession: (sessionId: string) => void
   onExpandedProjectIdsChange: (projectIds: string[]) => void
   onMoveSession: (target: SidebarMoveSessionTarget) => void | Promise<void>
   onOpenProject: () => void
   onOpenSettings: () => void
-  onSelectSidebarUtilityDestination: (destination: SidebarUtilityDestination) => void
-  onShowDefaultSessionInFolder: () => void
+  onSelectSidebarUtilityDestination: (
+    destination: SidebarUtilityDestination
+  ) => void
   onShowProjectInFolder: (projectId: string) => void
   onUpdateAction: () => void
   onRenameSession: (sessionId: string, title: string) => void
   onReorderProjects: (sourceProjectId: string, targetProjectId: string) => void
-  onReorderSidebarSections: (
-    sourceSectionId: OusiaSidebarSectionId,
-    targetSectionId: OusiaSidebarSectionId
-  ) => void
   onReorderSessions: (sourceSessionId: string, targetSessionId: string) => void
   onSelectSession: (sessionId: string) => void
   onScrollTargetHandled: () => void
   expandedProjectIds: string[]
   projects: ProjectRecord[]
   selectedSessionId: string
-  sidebarSectionOrder: OusiaSidebarSectionId[]
   scrollTargetSessionId: string
   sessionRunStatusById: Record<string, "idle" | "working">
   unreadCompletedSessionIds: Set<string>
@@ -228,7 +180,6 @@ function AnimatedDragPreview({
 function SidebarComponent({
   activeSidebarUtilityDestination,
   onCreateProjectSession,
-  onCreateSession,
   onDeleteProject,
   onArchiveSession,
   onExpandedProjectIdsChange,
@@ -236,19 +187,16 @@ function SidebarComponent({
   onOpenProject,
   onOpenSettings,
   onSelectSidebarUtilityDestination,
-  onShowDefaultSessionInFolder,
   onShowProjectInFolder,
   onUpdateAction,
   onRenameSession,
   onReorderProjects,
-  onReorderSidebarSections,
   onReorderSessions,
   onSelectSession,
   onScrollTargetHandled,
   expandedProjectIds,
   projects,
   selectedSessionId,
-  sidebarSectionOrder,
   scrollTargetSessionId,
   sessionRunStatusById,
   unreadCompletedSessionIds,
@@ -260,20 +208,10 @@ function SidebarComponent({
   const t = getMessages(language)
   const [editingSessionId, setEditingSessionId] = useState<string | null>(null)
   const [editingSessionTitle, setEditingSessionTitle] = useState("")
-  const [isDefaultSessionListCompact, setIsDefaultSessionListCompact] =
-    useState(true)
   const [compactProjectSessionIds, setCompactProjectSessionIds] = useState<
     string[]
   >([])
-  const [collapsedSectionIds, setCollapsedSectionIds] = useState<
-    OusiaSidebarSectionId[]
-  >([])
-  const [isProjectsDocked, setIsProjectsDocked] = useState(false)
-  const [isProjectsDockCollapsed, setIsProjectsDockCollapsed] =
-    useState(false)
-  const [isSessionsDocked, setIsSessionsDocked] = useState(false)
-  const [dockInlineMetrics, setDockInlineMetrics] =
-    useState<SidebarDockInlineMetrics | null>(null)
+  const [isProjectsCollapsed, setIsProjectsCollapsed] = useState(false)
   const [dragPreview, setDragPreview] = useState<SidebarDragPreview | null>(
     null
   )
@@ -284,21 +222,6 @@ function SidebarComponent({
   const shouldAnimateDrop = useMotionValue(false)
   const editingInputRef = useRef<HTMLInputElement>(null)
   const scrollContainerRef = useRef<HTMLDivElement>(null)
-  const defaultSessions = sessions.filter((session) => !session.projectId)
-  const isDefaultSessionSelected = defaultSessions.some(
-    (session) => session.id === selectedSessionId
-  )
-  const canCompactDefaultSessions =
-    defaultSessions.length > sidebarDefaultSessionPreviewCount
-  const visibleDefaultSessions =
-    canCompactDefaultSessions && isDefaultSessionListCompact
-      ? defaultSessions.slice(0, sidebarDefaultSessionPreviewCount)
-      : defaultSessions
-  const visibleSidebarSectionOrder =
-    normalizeOusiaSidebarSectionOrder(sidebarSectionOrder)
-  const canDockProjectsToTop = visibleSidebarSectionOrder.at(0) === "projects"
-  const canDockSessionsToBottom =
-    visibleSidebarSectionOrder.at(-1) === "sessions"
   const utilityDestinations = [
     {
       id: "new-task",
@@ -349,78 +272,6 @@ function SidebarComponent({
     editingInputRef.current?.focus()
     editingInputRef.current?.select()
   }, [editingSessionId])
-
-  const updateDockedSections = useCallback(() => {
-    const container = scrollContainerRef.current
-    const projectsSection = container?.querySelector<HTMLElement>(
-      '[data-sidebar-section-id="projects"]'
-    )
-    const sessionsSection = container?.querySelector<HTMLElement>(
-      '[data-sidebar-section-id="sessions"]'
-    )
-
-    if (!container || !projectsSection || !sessionsSection) {
-      setIsProjectsDocked(false)
-      setIsSessionsDocked(false)
-      return
-    }
-
-    const containerRect = container.getBoundingClientRect()
-    const projectsRect = projectsSection.getBoundingClientRect()
-    const sessionsRect = sessionsSection.getBoundingClientRect()
-    const nextDockInlineMetrics = getSidebarDockInlineMetrics({
-      sectionLeft: projectsRect.left,
-      sectionWidth: projectsRect.width,
-      viewportLeft: containerRect.left,
-    })
-    const dockState = getSidebarSectionDockState({
-      canDockProjectsToTop,
-      canDockSessionsToBottom,
-      projectsBottom: projectsRect.bottom,
-      projectsTop: projectsRect.top,
-      sessionsTop: sessionsRect.top,
-      viewportBottom: containerRect.bottom,
-      viewportTop: containerRect.top,
-    })
-
-    setIsProjectsDocked((current) =>
-      current === dockState.projects ? current : dockState.projects
-    )
-    setIsProjectsDockCollapsed((current) =>
-      current === dockState.projectsCollapsed
-        ? current
-        : dockState.projectsCollapsed
-    )
-    setIsSessionsDocked((current) =>
-      current === dockState.sessions ? current : dockState.sessions
-    )
-    setDockInlineMetrics((current) =>
-      current?.left === nextDockInlineMetrics.left &&
-      current.width === nextDockInlineMetrics.width
-        ? current
-        : nextDockInlineMetrics
-    )
-  }, [canDockProjectsToTop, canDockSessionsToBottom])
-
-  useEffect(() => {
-    const animationFrameId = window.requestAnimationFrame(
-      updateDockedSections
-    )
-    window.addEventListener("resize", updateDockedSections)
-
-    return () => {
-      window.cancelAnimationFrame(animationFrameId)
-      window.removeEventListener("resize", updateDockedSections)
-    }
-  }, [
-    canDockProjectsToTop,
-    canDockSessionsToBottom,
-    collapsedSectionIds,
-    expandedProjectIds,
-    projects,
-    sessions,
-    updateDockedSections,
-  ])
 
   useEffect(() => {
     if (!scrollTargetSessionId) {
@@ -514,31 +365,6 @@ function SidebarComponent({
     )
   }
 
-  function toggleSidebarSection(sectionId: OusiaSidebarSectionId) {
-    setCollapsedSectionIds((current) =>
-      current.includes(sectionId)
-        ? current.filter((id) => id !== sectionId)
-        : [...current, sectionId]
-    )
-  }
-
-  function revealSidebarSection(sectionId: OusiaSidebarSectionId) {
-    const container = scrollContainerRef.current
-    const section = container?.querySelector<HTMLElement>(
-      `[data-sidebar-section-id="${sectionId}"]`
-    )
-    if (!container || !section) {
-      throw new Error(`Cannot reveal the ${sectionId} sidebar section`)
-    }
-
-    const containerRect = container.getBoundingClientRect()
-    const sectionRect = section.getBoundingClientRect()
-    container.scrollTo({
-      top: container.scrollTop + sectionRect.top - containerRect.top,
-      behavior: "smooth",
-    })
-  }
-
   function handleDragStart(event: DragStartEvent) {
     const data = getSortableData(event.active.data.current)
     if (!data) {
@@ -611,7 +437,7 @@ function SidebarComponent({
         ) {
           void onMoveSession({
             sessionId: sourceSessionId,
-            targetProjectId: projectIdFromSessionGroup(overData.groupId),
+            targetProjectId: overData.groupId,
             targetSessionId: String(event.over.id),
           })
         }
@@ -619,14 +445,6 @@ function SidebarComponent({
         void onMoveSession({
           sessionId: sourceSessionId,
           targetProjectId: String(event.over.id),
-        })
-      } else if (
-        overData.kind === "section" &&
-        String(event.over.id) === "sessions"
-      ) {
-        void onMoveSession({
-          sessionId: sourceSessionId,
-          targetProjectId: undefined,
         })
       }
       setDragPreview(null)
@@ -640,16 +458,7 @@ function SidebarComponent({
     }
 
     settleDragPreview(activeData.kind === overData.kind)
-    if (activeData.kind === "section" && overData.kind === "section") {
-      const activeSectionId = String(event.active.id)
-      const overSectionId = String(event.over.id)
-      if (
-        isOusiaSidebarSectionId(activeSectionId) &&
-        isOusiaSidebarSectionId(overSectionId)
-      ) {
-        onReorderSidebarSections(activeSectionId, overSectionId)
-      }
-    } else if (activeData.kind === "project" && overData.kind === "project") {
+    if (activeData.kind === "project" && overData.kind === "project") {
       onReorderProjects(String(event.active.id), String(event.over.id))
     }
     setDragPreview(null)
@@ -660,24 +469,20 @@ function SidebarComponent({
     setDragPreview(null)
   }
 
-  function renderSessionRow(
-    session: SessionRecord,
-    options: { projectChild?: boolean; groupId: string }
-  ) {
+  function renderSessionRow(session: SessionRecord, groupId: string) {
     return (
       <SortableSessionRow
         key={session.id}
         editingInputRef={editingInputRef}
         editingSessionId={editingSessionId}
         editingSessionTitle={editingSessionTitle}
-        groupId={options.groupId}
+        groupId={groupId}
         onCancelRename={cancelRenameSession}
         onCommitRename={commitRenameSession}
         onArchiveSession={onArchiveSession}
         onRenameTitleChange={setEditingSessionTitle}
         onSelectSession={onSelectSession}
         onStartRename={startRenameSession}
-        projectChild={options.projectChild}
         selectedSessionId={selectedSessionId}
         session={session}
         sessionHasUnreadCompletion={unreadCompletedSessionIds.has(session.id)}
@@ -687,111 +492,16 @@ function SidebarComponent({
     )
   }
 
-  function renderDefaultSessionActions() {
-    return isDefaultSessionSelected ? (
-      <DropdownMenu modal={false}>
-        <SidebarActionTooltip label={t.sidebar.defaultSessionActions}>
-          <DropdownMenuTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className={`${sidebarActionButtonClass} ${sidebarActionHoverClass}`}
-              aria-label={t.sidebar.defaultSessionActions}
-              onClick={(event) => event.stopPropagation()}
-              onPointerDown={(event) => event.stopPropagation()}
-            >
-              <SidebarActions
-                className={`${sidebarMenuIconXClass} text-muted-foreground`}
-                size={sidebarMenuIconSize}
-                strokeWidth={sidebarIconStrokeWidth}
-              />
-            </Button>
-          </DropdownMenuTrigger>
-        </SidebarActionTooltip>
-        <DropdownMenuContent align="end" className="w-auto min-w-44">
-          <DropdownMenuItem
-            onClick={(event) => {
-              event.stopPropagation()
-              onShowDefaultSessionInFolder()
-            }}
-          >
-            <FolderOpen className="text-muted-foreground" />
-            {t.sidebar.openDefaultSessionFolder}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    ) : undefined
-  }
-
-  function renderSessionsSection() {
-    return (
-      <SortableSidebarSection
-        key="sessions"
-        id="sessions"
-        label={t.sidebar.sessions}
-        isCollapsed={collapsedSectionIds.includes("sessions")}
-        actionLabel={t.sidebar.newSession}
-        toggleLabel={t.sidebar.toggleSection(t.sidebar.sessions)}
-        onAction={onCreateSession}
-        onToggleCollapsed={toggleSidebarSection}
-        beforeAction={renderDefaultSessionActions()}
-      >
-        <SortableContext
-          items={visibleDefaultSessions.map((session) => session.id)}
-          strategy={verticalListSortingStrategy}
-        >
-          <div className={sidebarListGapClass}>
-            {defaultSessions.length ? (
-              visibleDefaultSessions.map((session) =>
-                renderSessionRow(session, {
-                  groupId: defaultSessionGroupId,
-                })
-              )
-            ) : (
-              <div
-                className={`${sidebarRowHeightClass} text-sm leading-[30px] text-muted-foreground/45 ${sidebarEmptySectionRowXClass}`}
-              >
-                {t.sidebar.noSessions}
-              </div>
-            )}
-            {canCompactDefaultSessions ? (
-              <button
-                type="button"
-                className={[
-                  `font-radix-regular grid ${sidebarRowHeightClass} items-center text-left text-xs text-muted-foreground/65 outline-none hover:text-muted-foreground focus-visible:text-muted-foreground`,
-                  sidebarSingleActionGridClass,
-                  sidebarSessionRowXClass,
-                ].join(" ")}
-                onMouseDown={handleTextButtonMouseDown}
-                onClick={() => {
-                  setIsDefaultSessionListCompact((current) => !current)
-                }}
-              >
-                <span>
-                  {isDefaultSessionListCompact
-                    ? t.sidebar.showMore
-                    : t.sidebar.showLess}
-                </span>
-              </button>
-            ) : null}
-          </div>
-        </SortableContext>
-      </SortableSidebarSection>
-    )
-  }
-
   function renderProjectsSection() {
     return (
-      <SortableSidebarSection
-        key="projects"
+      <SidebarSection
         id="projects"
         label={t.sidebar.projects}
-        isCollapsed={collapsedSectionIds.includes("projects")}
+        isCollapsed={isProjectsCollapsed}
         actionLabel={t.sidebar.createProject}
         toggleLabel={t.sidebar.toggleSection(t.sidebar.projects)}
         onAction={onOpenProject}
-        onToggleCollapsed={toggleSidebarSection}
+        onToggleCollapsed={() => setIsProjectsCollapsed((current) => !current)}
       >
         <SortableContext
           items={projects.map((project) => project.id)}
@@ -836,10 +546,7 @@ function SidebarComponent({
                         <div className={`${sidebarListGapClass} pt-px`}>
                           {projectSessions.length ? (
                             visibleProjectSessions.map((session) =>
-                              renderSessionRow(session, {
-                                groupId: project.id,
-                                projectChild: true,
-                              })
+                              renderSessionRow(session, project.id)
                             )
                           ) : (
                             <div
@@ -890,14 +597,8 @@ function SidebarComponent({
             ) : null}
           </div>
         </SortableContext>
-      </SortableSidebarSection>
+      </SidebarSection>
     )
-  }
-
-  function renderSidebarSection(sectionId: OusiaSidebarSectionId) {
-    return sectionId === "sessions"
-      ? renderSessionsSection()
-      : renderProjectsSection()
   }
 
   const dragOverlay = (
@@ -958,7 +659,9 @@ function SidebarComponent({
                   isActive ? sidebarSelectedRowClass : sidebarRowStateClass,
                 ].join(" ")}
                 aria-current={isActive ? "page" : undefined}
-                onClick={() => onSelectSidebarUtilityDestination(destination.id)}
+                onClick={() =>
+                  onSelectSidebarUtilityDestination(destination.id)
+                }
               >
                 <Icon
                   aria-hidden="true"
@@ -979,7 +682,6 @@ function SidebarComponent({
         <div
           ref={scrollContainerRef}
           className={`ousia-hover-scrollbar ousia-sidebar-scrollbar h-full min-h-0 overflow-x-hidden overflow-y-auto ${sidebarScrollPaddingXClass} pb-2`}
-          onScroll={updateDockedSections}
         >
           <div className="ousia-sidebar-scrollbar-content">
             <DndContext
@@ -991,126 +693,11 @@ function SidebarComponent({
               onDragEnd={handleDragEnd}
               onDragCancel={handleDragCancel}
             >
-              <SortableContext
-                items={visibleSidebarSectionOrder}
-                strategy={verticalListSortingStrategy}
-              >
-                {visibleSidebarSectionOrder.map(renderSidebarSection)}
-              </SortableContext>
+              {renderProjectsSection()}
               {createPortal(dragOverlay, document.body)}
             </DndContext>
           </div>
         </div>
-
-        {isProjectsDocked && dockInlineMetrics ? (
-          <div
-            className="absolute top-0 z-10 bg-sidebar"
-            style={dockInlineMetrics}
-          >
-            <div
-              className={`grid cursor-pointer items-center gap-1 bg-sidebar pt-2 pb-0.5 ${sidebarSingleActionGridClass} ${sidebarSectionHeaderXClass}`}
-              aria-expanded={!isProjectsDockCollapsed}
-              onClick={() => revealSidebarSection("projects")}
-            >
-              <div className="flex min-w-0 items-center gap-1">
-                <div className="font-radix-regular min-w-0 truncate text-sm text-muted-foreground">
-                  {t.sidebar.projects}
-                </div>
-                {isProjectsDockCollapsed ? (
-                  <ChevronRight
-                    aria-hidden="true"
-                    className="shrink-0 text-muted-foreground"
-                    size={sidebarSectionIconSize}
-                    strokeWidth={sidebarIconStrokeWidth}
-                  />
-                ) : (
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="shrink-0 text-muted-foreground"
-                    size={sidebarSectionIconSize}
-                    strokeWidth={sidebarIconStrokeWidth}
-                  />
-                )}
-                <span className="sr-only">
-                  {t.sidebar.toggleSection(t.sidebar.projects)}
-                </span>
-              </div>
-              <SidebarActionTooltip label={t.sidebar.createProject}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className={`${sidebarActionButtonClass} ${sidebarActionHoverClass}`}
-                  aria-label={t.sidebar.createProject}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onOpenProject()
-                  }}
-                >
-                  <Plus
-                    className="text-sidebar-accent-foreground"
-                    size={sidebarSectionIconSize}
-                    strokeWidth={sidebarIconStrokeWidth}
-                  />
-                </Button>
-              </SidebarActionTooltip>
-            </div>
-          </div>
-        ) : null}
-
-        {isSessionsDocked && dockInlineMetrics ? (
-          <div
-            className="absolute bottom-0 z-10 bg-sidebar"
-            style={dockInlineMetrics}
-          >
-            <div
-              className={[
-                "grid cursor-pointer items-center gap-1 bg-sidebar pt-2 pb-0.5",
-                isDefaultSessionSelected
-                  ? "grid-cols-[minmax(0,1fr)_24px_24px]"
-                  : sidebarSingleActionGridClass,
-                sidebarSectionHeaderXClass,
-              ].join(" ")}
-              aria-expanded="false"
-              onClick={() => revealSidebarSection("sessions")}
-            >
-              <div className="flex min-w-0 items-center gap-1">
-                <div className="font-radix-regular min-w-0 truncate text-sm text-muted-foreground">
-                  {t.sidebar.sessions}
-                </div>
-                <ChevronRight
-                  aria-hidden="true"
-                  className="shrink-0 text-muted-foreground"
-                  size={sidebarSectionIconSize}
-                  strokeWidth={sidebarIconStrokeWidth}
-                />
-                <span className="sr-only">
-                  {t.sidebar.toggleSection(t.sidebar.sessions)}
-                </span>
-              </div>
-              {renderDefaultSessionActions()}
-              <SidebarActionTooltip label={t.sidebar.newSession}>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className={`${sidebarActionButtonClass} ${sidebarActionHoverClass}`}
-                  aria-label={t.sidebar.newSession}
-                  onClick={(event) => {
-                    event.stopPropagation()
-                    onCreateSession()
-                  }}
-                >
-                  <Plus
-                    className="text-sidebar-accent-foreground"
-                    size={sidebarSectionIconSize}
-                    strokeWidth={sidebarIconStrokeWidth}
-                  />
-                </Button>
-              </SidebarActionTooltip>
-            </div>
-          </div>
-        ) : null}
       </div>
 
       <div

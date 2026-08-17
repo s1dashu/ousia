@@ -45,7 +45,6 @@ import {
 import {
   moveSessionToGroupFront,
   moveSessionToProjectGroup,
-  normalizeOusiaSidebarSectionOrder,
   projectPathForAppStateSession,
   reorderById,
   reorderSessionsById,
@@ -61,7 +60,6 @@ import {
   type OusiaCodexEnvironmentStatus,
   type OusiaModelRegistryResult,
   type OusiaSequencedChatEvent,
-  type OusiaSidebarSectionId,
   type OusiaUpdateStatus,
 } from "@/electron/chat-types"
 import { getMessages, isDefaultSessionTitle } from "@/app/i18n"
@@ -165,13 +163,6 @@ export function App() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(
     initialState.shellLayout.isSidebarCollapsed
   )
-  const [sidebarSectionOrder, setSidebarSectionOrder] = useState<
-    OusiaSidebarSectionId[]
-  >(
-    normalizeOusiaSidebarSectionOrder(
-      initialState.shellLayout.sidebarSectionOrder
-    )
-  )
   const [activeShellResizeHandle, setActiveShellResizeHandle] =
     useState<ShellResizeHandle | null>(null)
   const isShellResizing = activeShellResizeHandle !== null
@@ -265,11 +256,6 @@ export function App() {
       if (options.syncShellLayout !== false) {
         setSidebarWidth(state.shellLayout.sidebarWidth)
         setIsSidebarCollapsed(state.shellLayout.isSidebarCollapsed)
-        setSidebarSectionOrder(
-          normalizeOusiaSidebarSectionOrder(
-            state.shellLayout.sidebarSectionOrder
-          )
-        )
       }
       setProjects(state.projects)
       setExpandedProjectIds(state.expandedProjectIds)
@@ -313,10 +299,16 @@ export function App() {
     },
     [projects, settings.defaultSessionDir]
   )
+  const visibleProjectIds = new Set(projects.map((project) => project.id))
+  const projectSessions = sessions.filter((session) =>
+    Boolean(session.projectId && visibleProjectIds.has(session.projectId))
+  )
+  const visibleSessions = projectSessions.filter(
+    (session) => !session.archivedAt
+  )
   const selectedSession =
-    sessions.find(
-      (session) => session.id === selectedSessionId && !session.archivedAt
-    ) ?? sessions.find((session) => !session.archivedAt)
+    visibleSessions.find((session) => session.id === selectedSessionId) ??
+    visibleSessions[0]
   const visibleSurfaceAgentProvider = isSettingsOpen
     ? settings.defaultAgentProvider
     : selectedSession?.agentProvider
@@ -686,7 +678,7 @@ export function App() {
       ?.saveShellLayout({
         shellLayout: {
           isSidebarCollapsed,
-          sidebarSectionOrder,
+          sidebarSectionOrder: ["projects"],
           sidebarWidth,
         },
       })
@@ -695,13 +687,7 @@ export function App() {
           console.warn(result.error)
         }
       })
-  }, [
-    isAppStateLoaded,
-    isShellResizing,
-    isSidebarCollapsed,
-    sidebarSectionOrder,
-    sidebarWidth,
-  ])
+  }, [isAppStateLoaded, isShellResizing, isSidebarCollapsed, sidebarWidth])
 
   useEffect(() => {
     if (!isAppStateLoaded) {
@@ -993,9 +979,7 @@ export function App() {
         }
         const liveToolStatusById = new Map(
           (itemsBySessionRef.current[targetKey] ?? []).flatMap((item) =>
-            item.role === "tool"
-              ? [[item.id, item.status] as const]
-              : []
+            item.role === "tool" ? [[item.id, item.status] as const] : []
           )
         )
         const preventedToolStatusDowngrades = history.items.filter(
@@ -1475,8 +1459,7 @@ export function App() {
   }
 
   async function handleOpenNewTaskProject() {
-    const keepUtilityActive =
-      activeSidebarUtilityDestination === "new-task"
+    const keepUtilityActive = activeSidebarUtilityDestination === "new-task"
     const selection = await chooseProjectDirectory()
     if (!selection) {
       return
@@ -1489,9 +1472,7 @@ export function App() {
       : await addProject(selection.path, selection.name)
     if (session) {
       setIsNewTaskComposer(true)
-      setActiveSidebarUtilityDestination(
-        keepUtilityActive ? "new-task" : null
-      )
+      setActiveSidebarUtilityDestination(keepUtilityActive ? "new-task" : null)
     }
   }
 
@@ -1545,66 +1526,6 @@ export function App() {
     setProjects((current) => [...current, project])
     setExpandedProjectIds((current) => [...current, project.id])
     const session = await createProjectSession(project.id, project.path)
-    setIsSettingsOpen(false)
-    return session
-  }
-
-  async function handleCreateSession() {
-    setIsSearchOpen(false)
-    setActiveSidebarUtilityDestination(null)
-    setIsNewTaskComposer(false)
-    if (window.ousia) {
-      const result = await window.ousia.createSession({
-        agentProvider: settings.defaultAgentProvider,
-        title: t.app.newSession,
-      })
-      if (!result.ok) {
-        applyAppStateTransaction(result)
-        return
-      }
-      applyAppStateTransaction(result)
-      if (!result.session) {
-        return
-      }
-      const targetKey = chatKey(
-        projectPathForAppStateSession(result.state, result.session),
-        result.session.id
-      )
-      draftSessionKeysRef.current.add(targetKey)
-      setItemsBySession((current) => {
-        const next = { ...current }
-        delete next[targetKey]
-        return next
-      })
-      setHistoryPageStateBySession((current) => {
-        const next = { ...current }
-        delete next[targetKey]
-        return next
-      })
-      setSidebarScrollTargetSessionId(result.session.id)
-      setIsSettingsOpen(false)
-      return result.session
-    }
-
-    const session = createSession(
-      t.app.newSession,
-      settings.defaultAgentProvider
-    )
-    const targetKey = chatKey(settings.defaultSessionDir, session.id)
-    draftSessionKeysRef.current.add(targetKey)
-    setSessions((current) => [session, ...current])
-    setItemsBySession((current) => {
-      const next = { ...current }
-      delete next[targetKey]
-      return next
-    })
-    setHistoryPageStateBySession((current) => {
-      const next = { ...current }
-      delete next[targetKey]
-      return next
-    })
-    setSelectedSessionId(session.id)
-    setSidebarScrollTargetSessionId(session.id)
     setIsSettingsOpen(false)
     return session
   }
@@ -1837,36 +1758,6 @@ export function App() {
     }
   }
 
-  async function handleShowDefaultSessionInFolder() {
-    const path = settings.defaultSessionDir
-    if (!window.ousia) {
-      console.error(
-        "[sidebar.default-session-folder] Electron API unavailable",
-        {
-          path,
-        }
-      )
-      return
-    }
-    try {
-      const result = await window.ousia.openDirectoryInFinder({ path })
-      if (!result.ok) {
-        console.error(
-          "[sidebar.default-session-folder] Failed to open folder",
-          {
-            path,
-            error: result.error,
-          }
-        )
-      }
-    } catch (error) {
-      console.error("[sidebar.default-session-folder] Failed to open folder", {
-        path,
-        error,
-      })
-    }
-  }
-
   function handleSelectSession(sessionId: string) {
     setSelectedSessionId(sessionId)
     setIsSettingsOpen(false)
@@ -1927,8 +1818,11 @@ export function App() {
   }
 
   function handleNavigateRecentSession(direction: "newer" | "older") {
+    const projectIds = new Set(projects.map((project) => project.id))
     const activeSessions = sessionsRef.current.filter(
-      (session) => !session.archivedAt
+      (session) =>
+        !session.archivedAt &&
+        Boolean(session.projectId && projectIds.has(session.projectId))
     )
     if (activeSessions.length < 2) return
     const selectedIndex = activeSessions.findIndex(
@@ -1979,9 +1873,11 @@ export function App() {
   async function handleCreateNewTask() {
     setIsSearchOpen(false)
     setIsSettingsOpen(false)
-    const session = selectedSession?.projectId
-      ? await createProjectSession(selectedSession.projectId)
-      : await handleCreateSession()
+    if (!selectedSession?.projectId) {
+      await handleOpenNewTaskProject()
+      return
+    }
+    const session = await createProjectSession(selectedSession.projectId)
     if (session) {
       setIsNewTaskComposer(true)
       setActiveSidebarUtilityDestination("new-task")
@@ -1998,7 +1894,7 @@ export function App() {
     }
   }
 
-  async function handleNewTaskDestinationChange(projectId?: string) {
+  async function handleNewTaskDestinationChange(projectId: string) {
     if (!selectedSession || selectedSession.projectId === projectId) {
       return
     }
@@ -2178,19 +2074,6 @@ export function App() {
         targetSessionId,
       })
       .then(applyAppStateTransaction)
-  }
-
-  function handleReorderSidebarSections(
-    sourceSectionId: OusiaSidebarSectionId,
-    targetSectionId: OusiaSidebarSectionId
-  ) {
-    setSidebarSectionOrder((current) =>
-      reorderById(
-        normalizeOusiaSidebarSectionOrder(current).map((id) => ({ id })),
-        sourceSectionId,
-        targetSectionId
-      ).map((item) => item.id)
-    )
   }
 
   function handleGenerateSessionTitle(sessionId: string, firstPrompt: string) {
@@ -2599,7 +2482,6 @@ export function App() {
   }, [])
 
   const stableCreateProjectNewTask = useStableEvent(handleCreateProjectNewTask)
-  const stableCreateSession = useStableEvent(handleCreateSession)
   const stableCreateNewTask = useStableEvent(handleCreateNewTask)
   const stableOpenNewTaskProject = useStableEvent(handleOpenNewTaskProject)
   const stableNewTaskDestinationChange = useStableEvent(
@@ -2631,14 +2513,8 @@ export function App() {
     handleSelectSidebarUtilityDestination
   )
   const stableShowProjectInFolder = useStableEvent(handleShowProjectInFolder)
-  const stableShowDefaultSessionInFolder = useStableEvent(
-    handleShowDefaultSessionInFolder
-  )
   const stableRenameSession = useStableEvent(handleRenameSession)
   const stableReorderProjects = useStableEvent(handleReorderProjects)
-  const stableReorderSidebarSections = useStableEvent(
-    handleReorderSidebarSections
-  )
   const stableReorderSessions = useStableEvent(handleReorderSessions)
   const stableSelectSession = useStableEvent(handleSelectSession)
   const stableAppendLocalEvent = useStableEvent(appendLocalEvent)
@@ -2762,7 +2638,7 @@ export function App() {
           currentSessionTitle={selectedSession?.title}
           language={settings.language}
           onArchiveCurrentSession={stableArchiveCurrentSession}
-          onCreateSession={stableCreateSession}
+          onCreateTask={stableCreateNewTask}
           onFocusComposer={stableFocusComposer}
           onOpenChange={stableSearchOpenChange}
           onOpenProject={stableOpenProject}
@@ -2791,21 +2667,22 @@ export function App() {
           >
             <div className={isSettingsOpen ? "hidden" : "flex min-h-0"}>
               <Sidebar
-                activeSidebarUtilityDestination={activeSidebarUtilityDestination}
+                activeSidebarUtilityDestination={
+                  activeSidebarUtilityDestination
+                }
                 onCreateProjectSession={stableCreateProjectNewTask}
-                onCreateSession={stableCreateSession}
                 onDeleteProject={stableDeleteProject}
                 onArchiveSession={stableArchiveSession}
                 onMoveSession={stableMoveSession}
                 onOpenProject={stableOpenProject}
                 onOpenSettings={stableOpenSettings}
-                onSelectSidebarUtilityDestination={stableSelectSidebarUtilityDestination}
-                onShowDefaultSessionInFolder={stableShowDefaultSessionInFolder}
+                onSelectSidebarUtilityDestination={
+                  stableSelectSidebarUtilityDestination
+                }
                 onShowProjectInFolder={stableShowProjectInFolder}
                 onUpdateAction={handleUpdateAction}
                 onRenameSession={stableRenameSession}
                 onReorderProjects={stableReorderProjects}
-                onReorderSidebarSections={stableReorderSidebarSections}
                 onReorderSessions={stableReorderSessions}
                 onSelectSession={stableSelectSession}
                 onScrollTargetHandled={handleSidebarScrollTargetHandled}
@@ -2813,13 +2690,14 @@ export function App() {
                 onExpandedProjectIdsChange={setExpandedProjectIds}
                 projects={projects}
                 selectedSessionId={
-                  activeSidebarUtilityDestination ? "" : (selectedSession?.id ?? "")
+                  activeSidebarUtilityDestination
+                    ? ""
+                    : (selectedSession?.id ?? "")
                 }
-                sidebarSectionOrder={sidebarSectionOrder}
                 scrollTargetSessionId={sidebarScrollTargetSessionId}
                 sessionRunStatusById={sidebarRunStatusBySessionId}
                 unreadCompletedSessionIds={unreadCompletedSessionIdSet}
-                sessions={sessions.filter((session) => !session.archivedAt)}
+                sessions={visibleSessions}
                 language={settings.language}
                 updateStatus={updateStatus}
                 style={SIDEBAR_STYLE}
@@ -2851,7 +2729,7 @@ export function App() {
                 codexEnvironmentLoading={codexEnvironmentLoading}
                 modelRegistry={modelRegistry}
                 projects={projects}
-                sessions={sessions}
+                sessions={projectSessions}
                 settings={settings}
                 onRefreshModelRegistry={refreshModelRegistry}
                 onRefreshCodexEnvironment={refreshCodexEnvironment}

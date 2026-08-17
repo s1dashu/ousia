@@ -78,7 +78,9 @@ export async function searchChatHistories({
   if (!query) return { items: [] }
 
   const normalizedQuery = normalizedSearchText(query)
-  const activeSessions = state.sessions.filter((session) => !session.archivedAt)
+  const activeSessions = state.sessions.filter(
+    (session) => !session.archivedAt && Boolean(session.projectId)
+  )
   if (sessionId) {
     const session = activeSessions.find(
       (candidate) => candidate.id === sessionId

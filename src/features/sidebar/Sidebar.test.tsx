@@ -5,13 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ProjectRecord, SessionRecord } from "@/app/app-state"
 import { getMessages } from "@/app/i18n"
 import type { OusiaUpdateStatus } from "@/electron/chat-types"
-import {
-  Sidebar,
-} from "@/features/sidebar/Sidebar"
-import {
-  getSidebarDockInlineMetrics,
-  getSidebarSectionDockState,
-} from "@/features/sidebar/sidebar-section-dock"
+import { Sidebar } from "@/features/sidebar/Sidebar"
 
 vi.mock("react-dom", async (importOriginal) => {
   const actual = await importOriginal<typeof import("react-dom")>()
@@ -40,12 +34,11 @@ afterEach(() => {
 
 function renderSidebar({
   activeSidebarUtilityDestination = null,
-  expandedProjectIds = [],
+  expandedProjectIds = [project.id],
   language = "en",
-  projects = [],
-  sessions = [session],
+  projects = [project],
+  sessions = [{ ...session, projectId: project.id }],
   sessionRunStatusById = {},
-  sidebarSectionOrder = ["sessions", "projects"],
   updateStatus = { phase: "idle", currentVersion: "0.1.21" },
 }: {
   activeSidebarUtilityDestination?: React.ComponentProps<
@@ -56,9 +49,6 @@ function renderSidebar({
   projects?: ProjectRecord[]
   sessions?: SessionRecord[]
   sessionRunStatusById?: Record<string, "idle" | "working">
-  sidebarSectionOrder?: React.ComponentProps<
-    typeof Sidebar
-  >["sidebarSectionOrder"]
   updateStatus?: OusiaUpdateStatus
 } = {}) {
   vi.stubGlobal("document", { body: {} })
@@ -69,7 +59,6 @@ function renderSidebar({
       expandedProjectIds={expandedProjectIds}
       language={language}
       onCreateProjectSession={vi.fn()}
-      onCreateSession={vi.fn()}
       onDeleteProject={vi.fn()}
       onArchiveSession={vi.fn()}
       onExpandedProjectIdsChange={vi.fn()}
@@ -77,13 +66,11 @@ function renderSidebar({
       onOpenProject={vi.fn()}
       onOpenSettings={vi.fn()}
       onSelectSidebarUtilityDestination={vi.fn()}
-      onShowDefaultSessionInFolder={vi.fn()}
       onShowProjectInFolder={vi.fn()}
       onUpdateAction={vi.fn()}
       onRenameSession={vi.fn()}
       onReorderProjects={vi.fn()}
       onReorderSessions={vi.fn()}
-      onReorderSidebarSections={vi.fn()}
       onScrollTargetHandled={vi.fn()}
       onSelectSession={vi.fn()}
       projects={projects}
@@ -91,7 +78,6 @@ function renderSidebar({
       selectedSessionId={session.id}
       sessionRunStatusById={sessionRunStatusById}
       sessions={sessions}
-      sidebarSectionOrder={sidebarSectionOrder}
       style={{ width: 256 }}
       updateStatus={updateStatus}
       unreadCompletedSessionIds={new Set()}
@@ -100,77 +86,12 @@ function renderSidebar({
 }
 
 describe("Sidebar running actions", () => {
-  it("aligns docked section actions with the scroll viewport content width", () => {
-    expect(
-      getSidebarDockInlineMetrics({
-        sectionLeft: 7,
-        sectionWidth: 238,
-        viewportLeft: 0,
-      })
-    ).toEqual({ left: 7, width: 238 })
-  })
-
-  it("docks projects at the top symmetrically with conversations at the bottom", () => {
-    expect(
-      getSidebarSectionDockState({
-        canDockProjectsToTop: true,
-        canDockSessionsToBottom: true,
-        projectsBottom: 0,
-        projectsTop: -200,
-        sessionsTop: 900,
-        viewportBottom: 800,
-        viewportTop: 0,
-      })
-    ).toEqual({
-      projects: true,
-      projectsCollapsed: true,
-      sessions: true,
-    })
-
-    expect(
-      getSidebarSectionDockState({
-        canDockProjectsToTop: true,
-        canDockSessionsToBottom: true,
-        projectsBottom: 1,
-        projectsTop: 0,
-        sessionsTop: 799,
-        viewportBottom: 800,
-        viewportTop: 0,
-      })
-    ).toEqual({
-      projects: false,
-      projectsCollapsed: false,
-      sessions: false,
-    })
-
-    expect(
-      getSidebarSectionDockState({
-        canDockProjectsToTop: true,
-        canDockSessionsToBottom: true,
-        projectsBottom: 400,
-        projectsTop: -20,
-        sessionsTop: 600,
-        viewportBottom: 800,
-        viewportTop: 0,
-      })
-    ).toEqual({
-      projects: true,
-      projectsCollapsed: false,
-      sessions: false,
-    })
-  })
-
-  it("keeps projects and conversations in the same scroll region", () => {
-    const html = renderSidebar({
-      sidebarSectionOrder: ["projects", "sessions"],
-    })
-
+  it("renders only the project section in the scroll region", () => {
+    const html = renderSidebar()
     expect(html).toContain('data-sidebar-section-id="projects"')
-    expect(html).toContain('data-sidebar-section-id="sessions"')
+    expect(html).not.toContain('data-sidebar-section-id="sessions"')
     expect(html.match(/overflow-y-auto/g)).toHaveLength(1)
-    expect(html).not.toContain(
-      "sticky bottom-0 z-10 max-h-full overflow-auto bg-sidebar"
-    )
+    expect(html).not.toContain("absolute bottom-0 z-10 bg-sidebar")
   })
 
   it("renders the sidebar branding above the visible utility entries", () => {
@@ -209,7 +130,9 @@ describe("Sidebar running actions", () => {
   })
 
   it("uses the same stable selected surface for utility entries and conversations", () => {
-    const html = renderSidebar({ activeSidebarUtilityDestination: "extensions" })
+    const html = renderSidebar({
+      activeSidebarUtilityDestination: "extensions",
+    })
 
     expect(html).toContain('aria-current="page"')
     expect(html).toContain("ousia-squircle-corners")
@@ -223,16 +146,6 @@ describe("Sidebar running actions", () => {
 
   it("localizes Extensions in Chinese", () => {
     expect(renderSidebar({ language: "zh" })).toContain(">扩展与技能<")
-  })
-
-  it("shows the default-session folder menu only for a selected non-project chat", () => {
-    expect(renderSidebar()).toContain('aria-label="Non-project chat actions"')
-    expect(
-      renderSidebar({
-        projects: [project],
-        sessions: [{ ...session, projectId: project.id }],
-      })
-    ).not.toContain('aria-label="Non-project chat actions"')
   })
 
   it("shows the update action only when a release is available", () => {
@@ -284,16 +197,6 @@ describe("Sidebar running actions", () => {
     expect(html).toContain(">Update failed. Click to retry.</button>")
   })
 
-  it("aligns top-level sessions with their section-title axis", () => {
-    const html = renderSidebar({
-      sessions: [session, { ...session, id: "session-2", title: "Second task" }],
-    })
-
-    expect(html).toContain("w-full pl-2 pr-1")
-    expect(html.match(/mx-px !w-\[calc\(100%-2px\)\]/g)).toHaveLength(2)
-    expect(html).not.toContain("w-full pl-3 pr-1")
-  })
-
   it("aligns section titles, project labels, and project sessions on the compact axis", () => {
     const html = renderSidebar({
       expandedProjectIds: [project.id],
@@ -302,7 +205,7 @@ describe("Sidebar running actions", () => {
     })
 
     expect(html).not.toContain("w-full pl-3 pr-1")
-    expect(html.match(/w-full pl-2 pr-1/g)).toHaveLength(5)
+    expect(html.match(/w-full pl-2 pr-1/g)).toHaveLength(3)
     expect(html).not.toContain("mr-1 pl-2 pr-1")
     expect(html).toContain(
       "group/section-header grid cursor-pointer items-center gap-1 pt-2 pb-0.5"

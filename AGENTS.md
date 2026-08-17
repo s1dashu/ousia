@@ -38,6 +38,10 @@
 - Packaging: Electron Forge plus the scripts in `scripts/`.
 - The preload bridge is the renderer trust boundary. Keep context isolation and validate IPC inputs in the host.
 - Git branch reads and mutations are main-process-owned. The renderer passes a persisted project ID; the host resolves the canonical project path and executes Git without a shell.
+- User-facing chat sessions are project-scoped. Do not create or expose new
+  non-project conversations. Legacy non-project records may remain in persisted
+  state for recovery compatibility, but must not be silently migrated or
+  deleted.
 - Pi is the sole supported agent provider. While the deprecated Codex provider
   remains in the tree, never route a failed or legacy session to Pi silently;
   retirement must use an explicit, observable migration.

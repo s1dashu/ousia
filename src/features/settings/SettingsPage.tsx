@@ -119,9 +119,8 @@ const settingsContentClass = "mx-auto grid w-full max-w-[52rem] gap-6 pb-12"
 const settingsSelectTriggerClass = "w-full @min-[720px]:w-52"
 
 const LazySystemPromptEditor = lazy(async () => {
-  const { SystemPromptEditor } = await import(
-    "@/features/settings/SystemPromptEditor"
-  )
+  const { SystemPromptEditor } =
+    await import("@/features/settings/SystemPromptEditor")
 
   return {
     default: SystemPromptEditor,
@@ -507,9 +506,7 @@ function SettingsPageComponent({
     }
   }
 
-  function commitRequiredTextSetting(
-    key: "defaultSessionDir" | "defaultProjectCreationDir"
-  ) {
+  function commitRequiredTextSetting(key: "defaultProjectCreationDir") {
     const value = draft[key].trim()
     if (!value) {
       updateDraft({ [key]: settings[key] })
@@ -519,7 +516,7 @@ function SettingsPageComponent({
   }
 
   async function chooseDefaultDirectory(
-    key: "defaultSessionDir" | "defaultProjectCreationDir",
+    key: "defaultProjectCreationDir",
     prompt: string
   ) {
     if (!window.ousia) {
@@ -1012,43 +1009,6 @@ function SettingsPageComponent({
 
               <SettingsGroup title={t.settings.defaultCreationPaths}>
                 <SettingsRow
-                  title={t.settings.defaultSessionDir}
-                  description={t.settings.defaultSessionDirHelp}
-                  controlClassName="w-full @min-[720px]:w-[26rem]"
-                  control={
-                    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                      <Input
-                        value={draft.defaultSessionDir}
-                        onChange={(event) =>
-                          updateDraft({ defaultSessionDir: event.target.value })
-                        }
-                        onBlur={() =>
-                          commitRequiredTextSetting("defaultSessionDir")
-                        }
-                        onKeyDown={(event) => {
-                          if (event.key === "Enter") {
-                            event.currentTarget.blur()
-                          }
-                        }}
-                        placeholder="~/Documents/Ousia"
-                      />
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() =>
-                          chooseDefaultDirectory(
-                            "defaultSessionDir",
-                            t.settings.defaultSessionDirPrompt
-                          )
-                        }
-                      >
-                        <FolderOpen size={16} />
-                        {t.settings.choose}
-                      </Button>
-                    </div>
-                  }
-                />
-                <SettingsRow
                   title={t.settings.defaultProjectCreationDir}
                   description={t.settings.defaultProjectCreationDirHelp}
                   controlClassName="w-full @min-[720px]:w-[26rem]"
@@ -1431,11 +1391,11 @@ function SettingsPageComponent({
                   fallback={
                     <div
                       aria-label={t.settings.systemPrompt}
-                      className="h-[32rem] min-h-64 max-h-[60vh] overflow-y-auto rounded-md border border-input bg-transparent shadow-xs dark:bg-input/30"
+                      className="h-[32rem] max-h-[60vh] min-h-64 overflow-y-auto rounded-md border border-input bg-transparent shadow-xs dark:bg-input/30"
                       data-system-prompt-editor
                       role="region"
                     >
-                      <pre className="m-0 whitespace-pre-wrap px-2.5 py-2 font-mono text-sm leading-6 text-foreground">
+                      <pre className="m-0 px-2.5 py-2 font-mono text-sm leading-6 whitespace-pre-wrap text-foreground">
                         {isLoadingSystemPrompt
                           ? t.settings.systemPromptPlaceholder
                           : draft.systemPrompt}
@@ -1451,9 +1411,7 @@ function SettingsPageComponent({
                       isRestoringSystemPrompt
                     }
                     editable={isEditingSystemPrompt}
-                    onChange={(systemPrompt) =>
-                      updateDraft({ systemPrompt })
-                    }
+                    onChange={(systemPrompt) => updateDraft({ systemPrompt })}
                     placeholder={t.settings.systemPromptPlaceholder}
                     value={draft.systemPrompt}
                   />

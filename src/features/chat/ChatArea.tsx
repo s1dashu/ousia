@@ -172,7 +172,7 @@ type ChatAreaProps = {
   onBranchFromMessage: (messageId: string) => void
   onLoadOlderHistory: () => Promise<void> | void
   onNewTaskCreateProject?: () => void
-  onNewTaskDestinationChange?: (projectId?: string) => void
+  onNewTaskDestinationChange?: (projectId: string) => void
   onNewTaskSubmitted?: () => void
   onScrollTargetHandled: () => void
   onRefreshModelRegistry: () => Promise<OusiaModelRegistryResult | undefined>
@@ -201,7 +201,7 @@ function NewTaskProjectSelector({
 }: {
   currentProjectId: string | undefined
   onCreateProject: () => void
-  onDestinationChange: (projectId?: string) => void
+  onDestinationChange: (projectId: string) => void
   projects: ProjectRecord[]
   t: ReturnType<typeof getMessages>
 }) {
@@ -291,9 +291,7 @@ function NewTaskProjectSelector({
           aria-label={t.sidebar.newTaskLocation}
         >
           <Folder className="size-4 shrink-0" />
-          <span className="truncate">
-            {selectedProject?.name ?? t.sidebar.newTaskChat}
-          </span>
+          <span className="truncate">{selectedProject?.name}</span>
           <NucleoChevronDown className="size-3.5 shrink-0 text-muted-foreground" />
         </Button>
       </DropdownMenuTrigger>
@@ -303,9 +301,7 @@ function NewTaskProjectSelector({
         align="start"
         className="w-[min(288px,calc(100vw-3rem))]"
       >
-        <div
-          className="flex h-9 items-center gap-2 px-2"
-        >
+        <div className="flex h-9 items-center gap-2 px-2">
           <Search className="size-4 shrink-0 text-muted-foreground" />
           <Input
             autoFocus
@@ -346,13 +342,6 @@ function NewTaskProjectSelector({
         <DropdownMenuItem onClick={onCreateProject}>
           <NucleoPlus className="size-4" />
           {t.sidebar.newTaskCreateProject}
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={() => onDestinationChange(undefined)}
-        >
-          <Folder className="size-4" />
-          <span className="flex-1">{t.sidebar.newTaskChat}</span>
-          {!currentProjectId ? <Check className="size-4" /> : null}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
@@ -1887,7 +1876,7 @@ function ChatAreaComponent({
                       aria-label={t.chat.modelAndThinking}
                       className="flex h-7 max-w-64 items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground"
                     >
-                      <span className="min-w-0 max-w-40 truncate text-foreground">
+                      <span className="max-w-40 min-w-0 truncate text-foreground">
                         {selectedModelLabel}
                       </span>
                       {selectedModelPreset &&

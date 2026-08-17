@@ -7,9 +7,21 @@ import {
   searchChatHistories,
 } from "./chat-search.js"
 
+function createProjectChatState() {
+  const state = createDefaultOusiaAppState()
+  const project = {
+    id: "project-1",
+    name: "Project",
+    path: "/tmp/project",
+  }
+  state.projects = [project]
+  state.sessions[0].projectId = project.id
+  return state
+}
+
 describe("chat search", () => {
   it("matches titles without reading that conversation history", async () => {
-    const state = createDefaultOusiaAppState()
+    const state = createProjectChatState()
     state.sessions[0].title = "Release checklist"
     const getHistory = vi.fn(async () => [])
 
@@ -26,7 +38,7 @@ describe("chat search", () => {
   })
 
   it("matches user and assistant content and returns a compact snippet", async () => {
-    const state = createDefaultOusiaAppState()
+    const state = createProjectChatState()
     const result = await searchChatHistories({
       getHistory: async () => [
         {
@@ -49,7 +61,7 @@ describe("chat search", () => {
   })
 
   it("returns individual message matches when scoped to one conversation", async () => {
-    const state = createDefaultOusiaAppState()
+    const state = createProjectChatState()
     const sessionId = state.sessions[0].id
     const result = await searchChatHistories({
       getHistory: async () => [
@@ -75,5 +87,18 @@ describe("chat search", () => {
     expect(() => optionalChatSearchSessionId({ sessionId: 42 })).toThrow(
       /non-empty string/
     )
+  })
+
+  it("excludes legacy non-project conversations", async () => {
+    const state = createDefaultOusiaAppState()
+    state.sessions[0].title = "Legacy conversation"
+
+    const result = await searchChatHistories({
+      getHistory: vi.fn(async () => []),
+      query: "legacy",
+      state,
+    })
+
+    expect(result.items).toEqual([])
   })
 })
