@@ -15,6 +15,7 @@ import type { OusiaChatAttachmentSummary } from "@/electron/chat-types"
 import type { ChatItem } from "@/features/chat/chat-events"
 import { formatBytes } from "@/features/chat/chat-format"
 import { CHAT_CONTENT_MAX_WIDTH_CLASS } from "@/features/chat/chat-layout"
+import { LoadingState } from "@/features/chat/LoadingState"
 import { ToolCallGroupView, ToolCallView } from "@/features/chat/ChatToolCall"
 import { cn } from "@/lib/utils"
 import { useToast } from "@/components/ui/toast"
@@ -39,6 +40,13 @@ type ChatMessageListProps = {
 }
 
 const STREAMDOWN_LINK_SAFETY = { enabled: false } as const
+const STREAMDOWN_ANIMATION = {
+  animation: "blurIn",
+  duration: 420,
+  easing: "cubic-bezier(0.22, 0.61, 0.25, 1)",
+  sep: "word",
+  stagger: 55,
+} as const
 const ASSISTANT_TIME_FORMATTER = new Intl.DateTimeFormat(undefined, {
   hour: "2-digit",
   minute: "2-digit",
@@ -356,11 +364,16 @@ const ChatItemView = memo(function ChatItemView({
       {chatItem.role === "assistant" ? (
         <Streamdown
           mode={chatItem.status === "streaming" ? "streaming" : "static"}
-          animated
+          animated={STREAMDOWN_ANIMATION}
           isAnimating={chatItem.status === "streaming"}
+          caret={chatItem.status === "streaming" ? "block" : undefined}
           controls={false}
           linkSafety={STREAMDOWN_LINK_SAFETY}
-          className="ousia-chat-markdown space-y-0 text-sm leading-5 break-words"
+          className={cn(
+            "ousia-chat-markdown space-y-0 text-sm leading-5 break-words",
+            chatItem.status === "streaming" &&
+              "ousia-chat-markdown-streaming"
+          )}
         >
           {chatItem.text}
         </Streamdown>
@@ -551,22 +564,11 @@ function MessageAttachmentList({
 function AgentTurnWaitIndicator({ t }: { t: ReturnType<typeof getMessages> }) {
   return (
     <div
-      className="ousia-chat-message-text flex min-h-5 items-center text-sm leading-5 text-foreground"
+      className="ousia-chat-message-text flex min-h-5 items-center"
       aria-label={t.chat.waitingForNextStep}
       role="status"
     >
-      <span className="inline-flex h-5 items-center gap-1 align-baseline">
-        {[0, 1, 2].map((index) => (
-          <span
-            className="size-1.5 rounded-full bg-muted-foreground/55 motion-reduce:animate-none"
-            key={index}
-            style={{
-              animation: "ousia-wave-dot 0.9s ease-in-out infinite",
-              animationDelay: `${index * 0.12}s`,
-            }}
-          />
-        ))}
-      </span>
+      <LoadingState label={t.chat.working} />
     </div>
   )
 }

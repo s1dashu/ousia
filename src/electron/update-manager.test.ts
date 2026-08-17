@@ -27,7 +27,10 @@ describe("compareVersions", () => {
 })
 
 describe("createUpdateManager", () => {
-  function createManager(fetchRelease: typeof fetch) {
+  function createManager(
+    fetchRelease: typeof fetch,
+    options: { connectivityRetryDelayMs?: number } = {}
+  ) {
     return createUpdateManager({
       currentVersion: "0.1.23",
       captureError,
@@ -35,6 +38,7 @@ describe("createUpdateManager", () => {
       getWindow: () => undefined,
       isPackaged: true,
       serviceBaseUrl: "https://updates.example.test",
+      ...options,
     })
   }
 
@@ -108,6 +112,64 @@ describe("createUpdateManager", () => {
       retryable: true,
       subsystem: "update",
     })
+  })
+
+  it("retries a background check after temporary connectivity loss", async () => {
+    vi.useFakeTimers()
+    const fetchRelease = vi
+      .fn<typeof fetch>()
+      .mockRejectedValueOnce(new Error("net::ERR_INTERNET_DISCONNECTED"))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            version: "0.1.23",
+            releaseName: "Ousia 0.1.23",
+          }),
+          { status: 200 }
+        )
+      )
+    const manager = createManager(fetchRelease, {
+      connectivityRetryDelayMs: 1_000,
+    })
+
+    await expect(manager.check("interval")).resolves.toEqual({
+      phase: "idle",
+      currentVersion: "0.1.23",
+    })
+    expect(captureError).not.toHaveBeenCalled()
+    expect(writeRuntimeLog).toHaveBeenCalledWith(
+      "update.check.deferred",
+      "warn",
+      {
+        delayMs: 1_000,
+        message: "net::ERR_INTERNET_DISCONNECTED",
+        source: "interval",
+      }
+    )
+
+    await vi.advanceTimersByTimeAsync(1_000)
+
+    expect(fetchRelease).toHaveBeenCalledTimes(2)
+    expect(manager.getStatus()).toEqual({
+      phase: "idle",
+      currentVersion: "0.1.23",
+    })
+    manager.dispose()
+    vi.useRealTimers()
+  })
+
+  it("keeps temporary connectivity failures visible for manual checks", async () => {
+    const fetchRelease = vi.fn<typeof fetch>(async () => {
+      throw new Error("net::ERR_INTERNET_DISCONNECTED")
+    })
+    const manager = createManager(fetchRelease)
+
+    await expect(manager.check("manual")).resolves.toEqual({
+      phase: "error",
+      currentVersion: "0.1.23",
+      message: "net::ERR_INTERNET_DISCONNECTED",
+    })
+    expect(captureError).toHaveBeenCalledOnce()
   })
 
   it("publishes progress and joins repeated retries after a failed check", async () => {

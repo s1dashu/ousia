@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest"
 
-import { formatToolName, shouldAutoExpandTool } from "./chat-tool-format"
+import {
+  formatToolName,
+  isBuiltInToolName,
+  shouldAutoExpandTool,
+} from "./chat-tool-format"
 
 describe("chat tool formatting", () => {
   it("normalizes built-in tool names", () => {
@@ -12,6 +16,13 @@ describe("chat tool formatting", () => {
   it("keeps readable custom tool names", () => {
     expect(formatToolName("webSearch")).toBe("web Search")
     expect(formatToolName("")).toBe("tool")
+  })
+
+  it("distinguishes Pi built-in tools from extension tools", () => {
+    expect(isBuiltInToolName("bash")).toBe(true)
+    expect(isBuiltInToolName("read")).toBe(true)
+    expect(isBuiltInToolName("web_search")).toBe(false)
+    expect(isBuiltInToolName("fetch_content")).toBe(false)
   })
 
   it("auto-expands write and edit tools only", () => {

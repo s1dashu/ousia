@@ -31,6 +31,10 @@ export function formatToolName(name: string) {
   return normalizedName || "tool"
 }
 
+export function isBuiltInToolName(name: string) {
+  return BUILT_IN_TOOL_NAMES.has(normalizeToolName(name).toLowerCase())
+}
+
 export function shouldAutoExpandTool(name: string) {
   const normalizedName = normalizeToolName(name).toLowerCase()
   return normalizedName === "write" || normalizedName === "edit"

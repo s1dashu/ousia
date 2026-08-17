@@ -3,12 +3,9 @@ import { useSortable } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 
 import {
-  GlassFolder,
-  GlassFolderOpen,
-} from "@/components/icons/glass-icons"
-import {
   ArchiveAction,
   ChevronDown,
+  Folder,
   FolderOpen,
   Plus,
   SidebarActions,
@@ -419,18 +416,18 @@ export function SortableProjectSection({
         {...listeners}
       >
         {isExpanded ? (
-          <GlassFolderOpen
+          <FolderOpen
             aria-hidden="true"
-            className="ousia-glass-icon shrink-0 justify-self-start"
+            className="shrink-0 justify-self-start"
             size={sidebarFolderIconSize}
-            uniqueId={`sidebar-project-open-${project.id}-`}
+            strokeWidth={sidebarIconStrokeWidth}
           />
         ) : (
-          <GlassFolder
+          <Folder
             aria-hidden="true"
-            className="ousia-glass-icon shrink-0 justify-self-start"
+            className="shrink-0 justify-self-start"
             size={sidebarFolderIconSize}
-            uniqueId={`sidebar-project-closed-${project.id}-`}
+            strokeWidth={sidebarIconStrokeWidth}
           />
         )}
         <button

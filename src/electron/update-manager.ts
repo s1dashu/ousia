@@ -14,8 +14,14 @@ import {
 } from "./sentry-handled-errors.js"
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000
+const CONNECTIVITY_RETRY_DELAY_MS = 30 * 1000
 const IDLE_INSTALL_DELAY_MS = 5 * 60 * 1000
 const IDLE_POLL_MS = 30 * 1000
+
+const TRANSIENT_NETWORK_ERROR_CODES = [
+  "net::ERR_INTERNET_DISCONNECTED",
+  "net::ERR_NETWORK_CHANGED",
+] as const
 
 type LatestRelease = {
   version: string
@@ -34,6 +40,12 @@ type UpdateManagerOptions = {
   getWindow: () => BrowserWindow | undefined
   now?: () => number
   onDownloaded?: () => void
+  connectivityRetryDelayMs?: number
+}
+
+function isTransientNetworkError(error: unknown) {
+  const message = error instanceof Error ? error.message : String(error)
+  return TRANSIENT_NETWORK_ERROR_CODES.some((code) => message.includes(code))
 }
 
 function compareVersions(left: string, right: string) {
@@ -60,12 +72,14 @@ export function createUpdateManager({
   serviceBaseUrl,
   now = Date.now,
   onDownloaded,
+  connectivityRetryDelayMs = CONNECTIVITY_RETRY_DELAY_MS,
 }: UpdateManagerOptions) {
   let status: OusiaUpdateStatus = isPackaged
     ? { phase: "idle", currentVersion }
     : { phase: "disabled", reason: "Updates are available in packaged builds." }
   let lastActivityAt = now()
   let checkTimer: ReturnType<typeof setInterval> | undefined
+  let connectivityRetryTimer: ReturnType<typeof setTimeout> | undefined
   let idleTimer: ReturnType<typeof setInterval> | undefined
   let downloadInFlight: Promise<OusiaUpdateActionResult> | undefined
   const runningSessions = new Set<string>()
@@ -126,7 +140,12 @@ export function createUpdateManager({
   })
 
   async function check(
-    source: "startup" | "interval" | "manual" | "download-retry" = "manual"
+    source:
+      | "startup"
+      | "interval"
+      | "manual"
+      | "download-retry"
+      | "connectivity-retry" = "manual"
   ): Promise<OusiaUpdateStatus> {
     if (!isPackaged || !serviceBaseUrl) return status
     if (status.phase === "downloading" || status.phase === "downloaded") {
@@ -153,6 +172,10 @@ export function createUpdateManager({
       if (!release.version || !release.releaseName) {
         throw new Error("Release service returned an invalid response")
       }
+      if (connectivityRetryTimer) {
+        clearTimeout(connectivityRetryTimer)
+        connectivityRetryTimer = undefined
+      }
       writeRuntimeLog("update.check", "info", {
         currentVersion,
         latestVersion: release.version,
@@ -170,6 +193,23 @@ export function createUpdateManager({
       })
       return status
     } catch (error) {
+      const isBackgroundCheck =
+        source === "startup" ||
+        source === "interval" ||
+        source === "connectivity-retry"
+      if (isBackgroundCheck && isTransientNetworkError(error)) {
+        const message = error instanceof Error ? error.message : String(error)
+        writeRuntimeLog("update.check.deferred", "warn", {
+          delayMs: connectivityRetryDelayMs,
+          message,
+          source,
+        })
+        connectivityRetryTimer ??= setTimeout(() => {
+          connectivityRetryTimer = undefined
+          void check("connectivity-retry")
+        }, connectivityRetryDelayMs)
+        return status
+      }
       captureError(error, {
         errorCode: "update.check_failed",
         operation: "check",
@@ -278,6 +318,7 @@ export function createUpdateManager({
     check,
     dispose() {
       if (checkTimer) clearInterval(checkTimer)
+      if (connectivityRetryTimer) clearTimeout(connectivityRetryTimer)
       if (idleTimer) clearInterval(idleTimer)
       autoUpdater.removeAllListeners()
     },

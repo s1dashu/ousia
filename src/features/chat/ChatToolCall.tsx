@@ -10,21 +10,20 @@ import {
 import JsonView from "@uiw/react-json-view"
 import {
   ChevronDown,
-  Clock,
-  Code,
-  Database,
   File,
   FolderOpen,
   LoaderCircle,
   Search,
   Pencil,
-  Sparkles,
   Terminal,
 } from "@/components/icons/nucleo-icons"
 
 import type { getMessages } from "@/app/i18n"
 import type { ChatItem } from "@/features/chat/chat-events"
-import { formatToolName } from "@/features/chat/chat-tool-format"
+import {
+  formatToolName,
+  isBuiltInToolName,
+} from "@/features/chat/chat-tool-format"
 import {
   shouldAutoCollapseToolDisclosure,
   shouldAutoExpandToolDisclosure,
@@ -810,39 +809,27 @@ function renderToolGroupIcon(items: ToolChatItem[]) {
   ) {
     return <Pencil size={15} strokeWidth={1.5} />
   }
-  return <File size={15} strokeWidth={1.5} />
+  return <Terminal size={15} strokeWidth={1.5} />
 }
 
 function renderToolIcon(name: string) {
-  const normalizedName = name.toLowerCase()
-  if (normalizedName.includes("bash") || normalizedName.includes("shell")) {
+  const normalizedName = formatToolName(name).toLowerCase()
+  if (!isBuiltInToolName(name) || normalizedName === "bash") {
     return <Terminal size={15} strokeWidth={1.5} />
   }
-  if (normalizedName.includes("edit") || normalizedName.includes("write")) {
+  if (normalizedName === "edit" || normalizedName === "write") {
     return <Pencil size={15} strokeWidth={1.5} />
   }
-  if (normalizedName.includes("code")) {
-    return <Code size={15} strokeWidth={1.5} />
-  }
-  if (normalizedName.includes("read")) {
+  if (normalizedName === "read") {
     return <File className="-translate-x-px" size={15} strokeWidth={1.5} />
   }
-  if (normalizedName.includes("file")) {
-    return <File size={15} strokeWidth={1.5} />
-  }
-  if (normalizedName === "ls" || normalizedName.includes("list")) {
+  if (normalizedName === "ls") {
     return <FolderOpen size={15} strokeWidth={1.5} />
   }
-  if (normalizedName.includes("grep") || normalizedName.includes("find")) {
+  if (normalizedName === "grep" || normalizedName === "find") {
     return <Search size={15} strokeWidth={1.5} />
   }
-  if (normalizedName.includes("search")) {
-    return <Sparkles size={15} strokeWidth={1.5} />
-  }
-  if (normalizedName.includes("database") || normalizedName.includes("sql")) {
-    return <Database size={15} strokeWidth={1.5} />
-  }
-  return <Clock size={15} strokeWidth={1.5} />
+  return <Terminal size={15} strokeWidth={1.5} />
 }
 
 function formatToolPayloadForDisplay(value: string) {

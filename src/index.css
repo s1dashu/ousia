@@ -1975,16 +1975,74 @@
   animation-duration: 0ms !important;
 }
 
-@keyframes ousia-wave-dot {
-  0%,
-  80%,
-  100% {
-    opacity: 0.45;
-    transform: translateY(0);
+.ousia-chat-markdown [data-sd-animate] {
+  will-change: filter, opacity;
+}
+
+.ousia-chat-markdown-streaming > :last-child::after {
+  animation: ousia-stream-caret-in 150ms ease-out both;
+  display: inline-block;
+  width: 2px;
+  height: 0.85em;
+  margin-left: 2px;
+  border-radius: 999px;
+  background: currentColor;
+  content: "";
+  transform: translateY(0.08em);
+}
+
+@keyframes ousia-stream-caret-in {
+  from {
+    opacity: 0;
   }
 
-  40% {
+  to {
     opacity: 1;
-    transform: translateY(-4px);
+  }
+}
+
+@keyframes ousia-pixel-on {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(1);
+  }
+
+  35% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes ousia-shimmer-text {
+  from {
+    background-position: 200% 0;
+  }
+
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.ousia-loading-state-label {
+  animation: ousia-shimmer-text 1.4s linear infinite;
+  background-image: linear-gradient(
+    90deg,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 35%,
+    var(--foreground) 50%,
+    color-mix(in oklch, var(--muted-foreground) 72%, transparent) 65%
+  );
+  background-position: 200% 0;
+  background-size: 200% 100%;
+  background-clip: text;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ousia-chat-markdown [data-sd-animate],
+  .ousia-chat-markdown-streaming > :last-child::after,
+  .ousia-loading-state-cell,
+  .ousia-loading-state-label {
+    animation: none !important;
   }
 }
