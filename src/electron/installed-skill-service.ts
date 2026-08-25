@@ -26,6 +26,13 @@ type InstalledSkillServiceOptions = {
   resolveSkillResources?: () => Promise<ResolvedResource[]>
 }
 
+class InstalledSkillValidationError extends AggregateError {
+  constructor(errors: Error[], message: string) {
+    super(errors, message)
+    this.name = "InstalledSkillValidationError"
+  }
+}
+
 function isWithinPath(path: string, directory: string) {
   const normalizedPath = resolve(path)
   const normalizedDirectory = resolve(directory)
@@ -77,7 +84,7 @@ function loadDefaultSkillResource(resource: ResolvedResource) {
     skillPaths: [resource.path],
   })
   if (result.diagnostics.length) {
-    throw new AggregateError(
+    throw new InstalledSkillValidationError(
       result.diagnostics.map(
         (diagnostic) =>
           new Error(`${diagnostic.path}: ${diagnostic.message}`)
@@ -113,7 +120,21 @@ export function createInstalledSkillService(
     async listSkills(): Promise<OusiaInstalledSkillsResult> {
       try {
         const resources = await resolveSkillResources()
-        const skills = resources.flatMap(loadSkillResource)
+        const skills = resources.flatMap((resource) => {
+          try {
+            return loadSkillResource(resource)
+          } catch (error) {
+            if (!(error instanceof InstalledSkillValidationError)) {
+              throw error
+            }
+            log("error", {
+              error: error instanceof Error ? error.message : String(error),
+              event: "resource-load-failed",
+              resourcePath: resource.path,
+            })
+            return []
+          }
+        })
         const uniqueSkills = [
           ...new Map(skills.map((skill) => [skill.id, skill])).values(),
         ].sort(
